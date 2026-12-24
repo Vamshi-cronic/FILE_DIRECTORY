@@ -1,0 +1,540 @@
+<div class="app-shell" [attr.data-mode]="shellMode">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">◈</div>
+      <div>
+        <b>OBSIDIAN</b>
+        <small>PRIVATE VAULT</small>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="secure-pill"><i></i> PRIVATE</span>
+      <span *ngIf="loggedIn" class="user-chip">
+        <img *ngIf="userPicture" [src]="userPicture" alt="" class="user-avatar" referrerpolicy="no-referrer">
+        <span>{{ emailLabel }}</span>
+      </span>
+      <button *ngIf="loggedIn" class="ghost small" type="button" (click)="logout()">
+        Sign out
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Auth Screen (Google Sign-In Only) -->
+    <section *ngIf="screen === 'auth'" class="auth-layout">
+      <div class="hero-copy">
+        <div class="eyebrow">PRIVATE VAULT</div>
+        <h1>A quiet place for<br><em>private thought.</em></h1>
+        <p>
+          Keep your folders and notes organized in one private space.
+        </p>
+      </div>
+
+      <div class="panel auth-card">
+        <div class="panel-kicker">SIGN IN</div>
+        <h2>Continue with Google.</h2>
+        <p class="muted">
+          Use your Google account to access your vault.
+        </p>
+
+        <div class="google-auth-area">
+          <div *ngIf="googleConfigLoaded && !googleClientId" class="google-setup-box">
+            <b>Google Client ID required</b>
+            <p>Set <code>GOOGLE_CLIENT_ID</code> in <code>backend/.env</code> with authorized origin:</p>
+            <code>http://127.0.0.1:4200</code>
+          </div>
+
+          <div *ngIf="googleClientId" class="google-btn-wrap" [class.loading]="busy">
+            <div #googleBtn></div>
+            <p *ngIf="busy" class="google-status">Signing in…</p>
+            <p *ngIf="!busy && !googleReady" class="google-status">Loading Google Sign-In…</p>
+          </div>
+        </div>
+
+        <div class="notice error" role="alert" *ngIf="error">{{ error }}</div>
+      </div>
+    </section>
+
+    <!-- First-Time Setup: Create Private Key BEFORE Mode Selection -->
+    <section *ngIf="screen === 'setup'" class="center-stage secret-stage">
+      <div class="lock-orb" aria-hidden="true">◈</div>
+      <div class="eyebrow">STEP 1 OF 2 · ONE-TIME SETUP</div>
+      <h1>Create your <em>private key.</em></h1>
+      <p class="muted">
+        This key encrypts everything in your vault. You will only need to create it once.
+      </p>
+
+      <form class="panel secret-card" (ngSubmit)="setupPrivateKey()">
+        <label for="setup-key">Private key</label>
+        <div class="input-wrap">
+          <input
+            id="setup-key"
+            [type]="showSecret ? 'text' : 'password'"
+            [(ngModel)]="secret"
+            name="secret"
+            placeholder="At least 12 characters"
+            autocomplete="new-password"
+            required
+          >
+          <button
+            type="button"
+            class="eye-btn"
+            (click)="showSecret = !showSecret"
+            [attr.aria-label]="showSecret ? 'Hide private key' : 'Show private key'"
+          >
+            {{ showSecret ? 'Hide' : 'Show' }}
+          </button>
+        </div>
+
+        <div *ngIf="secret" class="strength-meter" [attr.data-tone]="secretStrength.tone">
+          <div class="strength-bars">
+            <span [class.on]="secretStrength.score >= 1"></span>
+            <span [class.on]="secretStrength.score >= 2"></span>
+            <span [class.on]="secretStrength.score >= 3"></span>
+            <span [class.on]="secretStrength.score >= 4"></span>
+          </div>
+          <small>{{ secretStrength.label }}</small>
+        </div>
+
+        <label for="setup-key-confirm">Confirm private key</label>
+        <input
+          id="setup-key-confirm"
+          [type]="showSecret ? 'text' : 'password'"
+          [(ngModel)]="confirmSecret"
+          name="confirmSecret"
+          placeholder="Re-enter your private key"
+          autocomplete="new-password"
+          required
+        >
+
+        <button class="primary full" type="submit" [disabled]="busy">
+          {{ busy ? 'Creating encrypted vault…' : 'Create private key & continue →' }}
+        </button>
+
+        <div class="tiny-warning">
+          Keep a secure backup. If you lose your private key, your vault cannot be recovered.
+        </div>
+      </form>
+
+      <div class="notice error" role="alert" *ngIf="error">{{ error }}</div>
+    </section>
+
+    <!-- Mode Selection Screen -->
+    <section *ngIf="screen === 'modes'" class="center-stage">
+      <div class="eyebrow">{{ isUnlocked ? 'VAULT UNLOCKED' : 'CHOOSE YOUR SESSION' }}</div>
+      <h1>Pick your <em>mode.</em></h1>
+      <p class="muted">
+        {{
+          checkingVault
+            ? 'Checking your vault status…'
+            : (isUnlocked
+                ? 'Your private key is active for this session. Switch freely between modes.'
+                : 'Select how you would like to open your encrypted vault.')
+        }}
+      </p>
+
+      <div class="notice success" *ngIf="notice">{{ notice }}</div>
+      <div class="notice error" role="alert" *ngIf="error">{{ error }}</div>
+
+      <div class="mode-grid" *ngIf="!checkingVault">
+        <button class="mode-card write" type="button" (click)="choose('write')">
+          <div class="mode-card-top">
+            <div class="mode-icon">✎</div>
+            <div class="mode-tag">01 / AUTHOR</div>
+          </div>
+          <h2>Write mode</h2>
+          <p>Create folders, draft notes, rename items, and save encrypted updates.</p>
+          <span class="mode-badge">Read + Write</span>
+          <span class="mode-link">Enter write mode →</span>
+        </button>
+
+        <button class="mode-card read" type="button" (click)="choose('read')">
+          <div class="mode-card-top">
+            <div class="mode-icon">◉</div>
+            <div class="mode-tag">02 / VIEW</div>
+          </div>
+          <h2>Read mode</h2>
+          <p>Browse your saved notes in a calm, distraction-free space with edits disabled.</p>
+          <span class="mode-badge read-badge">Read only</span>
+          <span class="mode-link">Enter read mode →</span>
+        </button>
+      </div>
+
+      <div class="mode-footer-actions" *ngIf="isUnlocked">
+        <button class="ghost small" type="button" (click)="lockVault()">Lock vault</button>
+      </div>
+
+      <div class="footnote">OBSIDIAN PRIVATE VAULT</div>
+    </section>
+
+    <!-- Unlock Screen (Returning Users Only — asked once per session) -->
+    <section *ngIf="screen === 'secret'" class="center-stage secret-stage">
+      <button class="back-link" type="button" (click)="backToModes()">← Back to modes</button>
+
+      <div class="lock-orb" aria-hidden="true">{{ readOnly ? '◉' : '✎' }}</div>
+      <div class="eyebrow">{{ readOnly ? 'READ-ONLY SESSION' : 'WRITE SESSION' }}</div>
+      <h1>Enter your <em>private key.</em></h1>
+      <p class="muted">
+        Unlock your vault once — you won’t be asked again when switching between modes.
+      </p>
+
+      <form class="panel secret-card" (ngSubmit)="unlock()">
+        <label for="vault-secret">Private key</label>
+        <div class="input-wrap">
+          <input
+            id="vault-secret"
+            [type]="showSecret ? 'text' : 'password'"
+            [(ngModel)]="secret"
+            name="secret"
+            placeholder="Enter your private key"
+            autocomplete="off"
+            required
+          >
+          <button
+            type="button"
+            class="eye-btn"
+            (click)="showSecret = !showSecret"
+            [attr.aria-label]="showSecret ? 'Hide private key' : 'Show private key'"
+          >
+            {{ showSecret ? 'Hide' : 'Show' }}
+          </button>
+        </div>
+
+        <button class="primary full" type="submit" [disabled]="busy">
+          {{ busy ? 'Unlocking vault…' : 'Submit & unlock →' }}
+        </button>
+
+        <div class="tiny-warning">
+          Decrypted locally in memory only.
+        </div>
+      </form>
+
+      <div class="notice error" role="alert" *ngIf="error">{{ error }}</div>
+    </section>
+
+    <!-- Workspace Screen -->
+    <section *ngIf="screen === 'workspace'" class="workspace">
+      <div class="workspace-head">
+        <div>
+          <div class="eyebrow">
+            {{ readOnly ? 'READ-ONLY ARCHIVE' : 'AUTHORING WORKSPACE' }}
+          </div>
+          <h1>My <em>vault.</em></h1>
+          <p class="muted">
+            {{
+              readOnly
+                ? 'Distraction-free view · Edits are disabled.'
+                : 'Changes are encrypted before saving.'
+            }}
+          </p>
+        </div>
+
+        <div class="workspace-actions">
+          <span class="mode-indicator" [class.read-indicator]="readOnly">
+            {{ readOnly ? '◉ READ' : '✎ WRITE' }}
+          </span>
+          <button class="ghost small" type="button" (click)="backToModes()">Switch mode</button>
+          <button class="ghost small" type="button" (click)="lockVault()">Lock</button>
+        </div>
+      </div>
+
+      <div class="read-banner" *ngIf="readOnly">
+        <span>◉ <b>Read-only session</b> — Changes and deletions are disabled in both the UI and API.</span>
+      </div>
+
+      <div class="notice success" *ngIf="notice">{{ notice }}</div>
+      <div class="notice error" role="alert" *ngIf="error">{{ error }}</div>
+
+      <div class="file-layout">
+        <!-- Sidebar Explorer -->
+        <aside class="panel file-sidebar">
+          <div class="side-head">
+            <span>EXPLORER</span>
+            <span class="muted">{{ totalItems.folders }}F · {{ totalItems.files }}N</span>
+          </div>
+
+          <div class="search-box">
+            <input
+              type="search"
+              [(ngModel)]="searchQuery"
+              placeholder="Search…"
+              aria-label="Search vault items"
+            >
+          </div>
+
+          <div class="tree-scroll">
+            <ng-container *ngIf="searchQuery.trim(); else fullTree">
+              <div class="search-meta">{{ filteredItems.length }} match(es)</div>
+              <div
+                *ngFor="let item of filteredItems"
+                class="tree-row"
+                [class.is-folder]="item.type === 'folder'"
+                [class.is-file]="item.type === 'file'"
+                [class.active]="selected?.id === item.id"
+                (click)="select(item)"
+              >
+                <span class="node-icon" [class.folder-icon]="item.type === 'folder'" [class.file-icon]="item.type === 'file'" aria-hidden="true">
+                  <svg *ngIf="item.type === 'folder'" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.17a2 2 0 0 1 1.42.59L12.5 6h6A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg>
+                  <svg *ngIf="item.type === 'file'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+                </span>
+                <span class="tree-name">{{ item.name }}</span>
+                <span *ngIf="item.type === 'folder'" class="tree-count">{{ childrenOf(item).length }}</span>
+              </div>
+              <div class="empty-search" *ngIf="!filteredItems.length">No matching items.</div>
+            </ng-container>
+
+            <ng-template #fullTree>
+              <div
+                class="tree-row root-row"
+                [class.active]="selected?.id === tree[0]?.id"
+                (click)="tree[0] && select(tree[0])"
+              >
+                <button
+                  *ngIf="tree[0] && childrenOf(tree[0]).length"
+                  type="button"
+                  class="chevron-btn"
+                  [class.collapsed]="!isExpanded(tree[0])"
+                  (click)="toggleFolder(tree[0], $event)"
+                  [attr.aria-label]="isExpanded(tree[0]) ? 'Collapse folder' : 'Expand folder'"
+                  [attr.aria-expanded]="isExpanded(tree[0])"
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+                </button>
+                <span class="node-icon root-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                </span>
+                <b>{{ tree[0]?.name || 'My Vault' }}</b>
+                <span *ngIf="tree[0]" class="tree-count">{{ childrenOf(tree[0]).length }}</span>
+              </div>
+              <div class="tree-children" *ngIf="tree[0] && isExpanded(tree[0])">
+                <ng-container
+                  *ngTemplateOutlet="branch; context: { $implicit: tree[0].children }"
+                ></ng-container>
+              </div>
+            </ng-template>
+
+            <ng-template #branch let-items>
+              <ng-container *ngFor="let item of items">
+                <div
+                  class="tree-row"
+                  [class.is-folder]="item.type === 'folder'"
+                  [class.is-file]="item.type === 'file'"
+                  [class.active]="selected?.id === item.id"
+                  (click)="select(item)"
+                >
+                  <button
+                    *ngIf="item.type === 'folder' && childrenOf(item).length"
+                    type="button"
+                    class="chevron-btn"
+                    [class.collapsed]="!isExpanded(item)"
+                    (click)="toggleFolder(item, $event)"
+                    [attr.aria-label]="isExpanded(item) ? 'Collapse ' + item.name : 'Expand ' + item.name"
+                    [attr.aria-expanded]="isExpanded(item)"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
+                  </button>
+                  <span *ngIf="item.type === 'file' || !childrenOf(item).length" class="chevron-spacer" aria-hidden="true"></span>
+                  <span class="node-icon" [class.folder-icon]="item.type === 'folder'" [class.file-icon]="item.type === 'file'" aria-hidden="true">
+                    <svg *ngIf="item.type === 'folder'" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.17a2 2 0 0 1 1.42.59L12.5 6h6A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg>
+                    <svg *ngIf="item.type === 'file'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+                  </span>
+                  <span class="tree-name">{{ item.name }}</span>
+                  <span *ngIf="item.type === 'folder'" class="tree-count">{{ childrenOf(item).length }}</span>
+                </div>
+                <div class="tree-children" *ngIf="item.type === 'folder' && item.children?.length && isExpanded(item)">
+                  <ng-container
+                    *ngTemplateOutlet="branch; context: { $implicit: item.children }"
+                  ></ng-container>
+                </div>
+              </ng-container>
+            </ng-template>
+          </div>
+
+          <div class="sidebar-bottom">
+            <span>◈ MY VAULT</span>
+            <small *ngIf="lastSavedAt">Saved {{ lastSavedAt }}</small>
+          </div>
+        </aside>
+
+        <!-- Main Editor / Reader Panel -->
+        <section class="panel editor-panel" [class.reader-surface]="readOnly">
+          <ng-container *ngIf="selected; else emptyState">
+            <div class="editor-top">
+              <div class="editor-heading">
+                <div class="file-type">
+                  {{ selected.type === 'folder' ? 'DIRECTORY' : (readOnly ? 'DOCUMENT · READ ONLY' : 'DOCUMENT') }}
+                  <span class="dirty-dot" *ngIf="isDirty">• Unsaved</span>
+                </div>
+
+                <ng-container *ngIf="!renameMode; else renameBox">
+                  <h2>{{ selected.name }}</h2>
+                </ng-container>
+
+                <ng-template #renameBox>
+                  <div class="rename-row">
+                    <input
+                      [(ngModel)]="renameValue"
+                      (keydown.enter)="applyRename()"
+                      (keydown.escape)="cancelRename()"
+                      aria-label="New item name"
+                    >
+                    <button class="primary small-btn" type="button" (click)="applyRename()">Save</button>
+                    <button class="ghost small" type="button" (click)="cancelRename()">Cancel</button>
+                  </div>
+                </ng-template>
+              </div>
+
+              <div class="editor-header-actions">
+                <button
+                  *ngIf="selected.type === 'file'"
+                  class="ghost small"
+                  type="button"
+                  (click)="copyContent()"
+                >
+                  {{ copied ? 'Copied' : 'Copy' }}
+                </button>
+                <button
+                  *ngIf="!readOnly && selected.id !== tree[0]?.id && !renameMode"
+                  class="ghost small"
+                  type="button"
+                  (click)="startRename()"
+                >
+                  Rename
+                </button>
+                <ng-container *ngIf="!readOnly && selected.id !== tree[0]?.id">
+                  <button
+                    *ngIf="confirmDeleteId !== selected.id"
+                    class="danger-ghost small"
+                    type="button"
+                    (click)="requestDelete()"
+                  >
+                    Delete
+                  </button>
+                  <div class="confirm-delete" *ngIf="confirmDeleteId === selected.id">
+                    <button class="danger-solid small" type="button" (click)="deleteSelected()">Confirm</button>
+                    <button class="ghost small" type="button" (click)="cancelDelete()">Cancel</button>
+                  </div>
+                </ng-container>
+              </div>
+            </div>
+
+            <!-- Folder View -->
+            <ng-container *ngIf="selected.type === 'folder'">
+              <div class="folder-placeholder">
+                <div class="folder-hero-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.17a2 2 0 0 1 1.42.59L12.5 6h6A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg>
+                </div>
+                <h3>{{ selected.name }}</h3>
+                <p class="muted">{{ childrenOf(selected).length }} item(s)</p>
+                <div class="folder-grid" *ngIf="childrenOf(selected).length">
+                  <button
+                    type="button"
+                    *ngFor="let child of childrenOf(selected)"
+                    class="folder-card"
+                    [class.is-folder]="child.type === 'folder'"
+                    [class.is-file]="child.type === 'file'"
+                    (click)="select(child)"
+                  >
+                    <span class="card-icon" [class.folder-icon]="child.type === 'folder'" [class.file-icon]="child.type === 'file'" aria-hidden="true">
+                      <svg *ngIf="child.type === 'folder'" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4.17a2 2 0 0 1 1.42.59L12.5 6h6A2.5 2.5 0 0 1 21 8.5v9A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5v-11Z"/></svg>
+                      <svg *ngIf="child.type === 'file'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/><path d="M9 13h6"/><path d="M9 17h4"/></svg>
+                    </span>
+                    <span class="card-body">
+                      <span class="card-name">{{ child.name }}</span>
+                      <small class="card-meta">
+                        {{ child.type === 'folder' ? childrenOf(child).length + ' item(s)' : ((child.content?.length || 0) + ' chars') }}
+                      </small>
+                    </span>
+                    <span class="card-kind">{{ child.type === 'folder' ? 'DIR' : 'FILE' }}</span>
+                  </button>
+                </div>
+              </div>
+            </ng-container>
+
+            <!-- File View -->
+            <ng-container *ngIf="selected.type === 'file'">
+              <div class="doc-meta">
+                <span>{{ readOnly ? 'LOCKED VIEW' : 'PLAIN TEXT · ENCRYPTED ON SAVE' }}</span>
+                <span *ngIf="!readOnly" class="shortcut-hint">Ctrl/⌘ + S</span>
+              </div>
+              <textarea
+                [(ngModel)]="editorContent"
+                [readonly]="readOnly"
+                [class.readonly-area]="readOnly"
+                placeholder="Write something worth keeping…"
+                aria-label="Document content"
+              ></textarea>
+              <div class="editor-footer">
+                <span>{{ wordCount }} words · {{ editorContent.length }} chars</span>
+                <button
+                  *ngIf="!readOnly"
+                  class="primary"
+                  type="button"
+                  (click)="saveFile()"
+                >
+                  {{ isDirty ? 'Save changes' : 'Saved ✓' }}
+                </button>
+                <span *ngIf="readOnly" class="read-lock">◉ READ ONLY</span>
+              </div>
+            </ng-container>
+          </ng-container>
+
+          <ng-template #emptyState>
+            <div class="empty-state">
+              <div class="empty-symbol">◈</div>
+              <h2>Select an item to begin.</h2>
+              <p class="muted">Choose a folder or note from the explorer on the left.</p>
+            </div>
+          </ng-template>
+        </section>
+
+        <!-- Right Tools Panel -->
+        <aside class="panel tools-panel" *ngIf="!readOnly">
+          <div class="side-head">ACTIONS</div>
+          <label for="new-item-name">
+            Create in <span class="target-folder">{{ currentFolder().name || 'My Vault' }}</span>
+          </label>
+          <input
+            id="new-item-name"
+            [(ngModel)]="newName"
+            (keydown.enter)="addFile()"
+            placeholder="e.g. Research notes"
+          >
+          <button class="action-button folder-action" type="button" (click)="addFolder()">
+            <span class="action-plus">＋</span>
+            <span><b>New folder</b><small>Add directory</small></span>
+          </button>
+          <button class="action-button file-action" type="button" (click)="addFile()">
+            <span class="action-plus">＋</span>
+            <span><b>New note</b><small>Create .txt file</small></span>
+          </button>
+        </aside>
+
+        <aside class="panel tools-panel read-tools" *ngIf="readOnly">
+          <div class="side-head">SUMMARY</div>
+          <div class="status-line"><i></i> Read-only</div>
+          <p class="muted">Editing and deletion are turned off in this mode.</p>
+          <div class="stats-grid">
+            <div class="stat-card">
+              <b>{{ totalItems.folders }}</b>
+              <small>Folders</small>
+            </div>
+            <div class="stat-card">
+              <b>{{ totalItems.files }}</b>
+              <small>Notes</small>
+            </div>
+          </div>
+          <button class="action-button subtle-action" type="button" (click)="exportEncryptedBackup()">
+            <span class="action-plus">⇩</span>
+            <span><b>Export backup</b><small>.vault.json</small></span>
+          </button>
+        </aside>
+      </div>
+
+      <div class="workspace-foot">
+        <span>◈ OBSIDIAN</span>
+        <span>{{ readOnly ? 'READ-ONLY' : 'WRITE MODE' }}</span>
+      </div>
+    </section>
+  </main>
+</div>

@@ -1,0 +1,17 @@
+# Environment & secrets
+.env
+backend/.env
+*.vault.json
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+
+# Node / Angular
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+
+# OS
+.DS_Store

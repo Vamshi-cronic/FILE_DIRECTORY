@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: obsidian-secure-vault
+    runtime: python
+    plan: free
+    buildCommand: |
+      pip install -r backend/requirements.txt &&
+      npm --prefix frontend ci &&
+      npm --prefix frontend exec -- ng build --configuration production
+    startCommand: gunicorn --chdir backend app:app --bind 0.0.0.0:$PORT --workers 2
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: MONGO_DB
+        value: secure_vault
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
